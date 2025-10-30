@@ -1,0 +1,115 @@
+PRACTICA 1
+Primero instalamos la herramienta rsync
+
+sudo dnf install rsync
+
+Ahora vamos a crear una llave publica para que el clon tengo acceso al servidor primario
+
+ssh-keygen
+
+Ahora vamos a copiar esta llave publica en el servidor del clon
+
+ssh-copy-id marcos20250855@192.168.254.133
+
+Entonces verificamos que la conexión se a realizado correctamente
+
+ssh marcos20250855@192.168.254.133
+
+*Usamos ip a para ver la ip y luego salimos*
+
+Podemos limpiar clear
+
+Ahora vamos a crear una carpeta que contenga los 100 archivos
+
+mkdir ~/copia
+cd ~/copia
+aquí vamos a crear los 100 con
+touch marcos{1..100}.txt
+
+*Ir a servidor clon*
+
+Ahora vamos al servidor clon y vamos a crear una carpeta donde vamos a copiar los archivos
+
+mkdir ~/copia2
+cd ~/copia2
+
+Ahora vamos a copiarlos del servidor primario al clon
+
+rsync -avz ~/copia/ marcos20250855@192.168.254.133:~/copia2/
+
+Ahora vamos a realizar el script para que este envió de datos se haga de forma automática
+
+*copiamos el comando anterior*
+
+Usamos sudo nano script.sh
+
+Ahora ponemos #!/bin/bash y pegamos el comando anterior 
+
+rsync -avz ~/copia/ marcos20250855@192.168.254.133:~/copia2/
+
+Ahora le daremos permisos de ejecucion al script
+
+sudo chmod +x script.sh
+
+Ahora vamos a crear un crontab para que se ejecute el script usamos
+
+crontab -e
+***** /home/marcos20250855/script.sh
+
+Ahora usamos crontab -l para ver que si esta
+
+Ahora vamos a la carpeta copia cd ~/copia y agregamos mas archivos
+
+touch antonio{1..20}.txt
+
+Ahora vamos a la maquina clon y esperamos un minuto a ver si ya se enviaron los archivos
+
+PRACTICA 2
+
+(Habilitar la alta disponibilidad en ambas maquinas)
+
+sudo dnf config-manager --set-enabled highavailability
+
+(instalar la herramienta pacemaker en ambas maquinas)
+
+sudo dnf install -y pacemaker pcs
+
+(Habilitar y arrancar los servicios en ambas maquinas)
+
+sudo systemctl enable pcsd
+sudo systemctl start pcsd
+
+(Configuramos la contraseña del usuario, hacluster en ambas maquinas)
+
+sudo passwd hacluster
+
+(En ambas maquinas permitimos la comunicación del cluster a través del firewall)
+
+sudo firewall-cmd --permanent --add-service=high-availability
+sudo firewall-cmd --reload
+
+(Ahora autenticar los nodos y hosts de ambas maquinas entre si, desde la maquina principal)
+
+sudo pcs cluster auth 192.168.100.10 192.168.100.11 -u hacluster
+sudo pcs host auth 192.168.100.10 192.168.100.11 -u hacluster
+
+(Nos va a pedir que insertemos la contraseña de usuario hacluster y creamos el cluster y le ponemos un nombre)
+
+sudo pcs cluster setup cluster-marcos20250855 192.168.100.10 192.168.100.11
+
+(Luego vamos a habilitar y arrancar el proceso del cluster)
+
+sudo pcs cluster enable --all
+sudo pcs cluster start --all
+
+(Ahora vamos a verificar el estado del cluster ejecutando el siguiente comando)
+
+sudo pcs status
+
+(Debemos deshabilitar el STONITH la media de protección de fallos)
+
+sudo pcs property set stonith-enabled=false
+
+(Luego en el servidor principal, configuramos la IP addres virtual que se moverá entre los nodos)
+
+sudo pcs resource create IP_Flotante ocf:heartbeat:IPaddr2 ip=192.168.100.100 cidr_netmask=24 op monitor interval=30s
