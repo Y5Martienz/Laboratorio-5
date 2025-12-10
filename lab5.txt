@@ -1,115 +1,265 @@
-PRACTICA 1
-Primero instalamos la herramienta rsync
+Practica 1
+
+# Usaremos dos máquinas RHEL; una principal en la que haremos las carpetas, y una clon en la que sincronizaremos informarción. Primero, descargamos rsync ambos servidores:
 
 sudo dnf install rsync
 
-Ahora vamos a crear una llave publica para que el clon tengo acceso al servidor primario
+# Para asegurarnos de una conexión sin interrupciones, creamos llaves ssh para que el servidor principal pueda conectarse al clon sin credenciales:
 
 ssh-keygen
+ssh-copy-id marcos20250855@192.168.10.16
 
-Ahora vamos a copiar esta llave publica en el servidor del clon
+#En caso de que no te permita copiar la llave ssh haras lo siguiente:
 
-ssh-copy-id marcos20250855@192.168.254.133
+#Ingresa a la maquina clon atraves de SSH y ejecuta:
 
-Entonces verificamos que la conexión se a realizado correctamente
+mkdir -p ~/.ssh
+chmod 700 ~/.ssh
+touch ~/.ssh/authorized_keys
+chmod 600 ~/.ssh/authorized_keys
 
-ssh marcos20250855@192.168.254.133
+#Y por ultimo asegúrate de que tu usuario sea el propietario de la carpeta:
 
-*Usamos ip a para ver la ip y luego salimos*
+sudo chown marcos20250855:marcos20250855 ~/.ssh/authorized_keys
 
-Podemos limpiar clear
+sudo restorecon -Rv ~/.ssh
 
-Ahora vamos a crear una carpeta que contenga los 100 archivos
+
+# Luego de ello, en el servidor principal, crearemos la carpeta con los archivos sincronizar:
 
 mkdir ~/copia
+
+# Nos posicionamos dentro de la carpeta y creamos 100 archivos texto como ejemplo. Comprobamos que los archivos hayan sido creados:
+
 cd ~/copia
-aquí vamos a crear los 100 con
-touch marcos{1..100}.txt
+sudo touch manzana{1..100}.txt
+ls
 
-*Ir a servidor clon*
-
-Ahora vamos al servidor clon y vamos a crear una carpeta donde vamos a copiar los archivos
+# Luego de haber creado los archivos dentro de la carpeta archivo, nos dirigimos al segundo servidor y creamos la carpeta con la que sincronizaremos el directorio creado anteriormente:
 
 mkdir ~/copia2
+
+# Volvemos al servidor principal e iniciamos la sincronización utilizando el usuario e IP address del segundo servidor, parecido a la sincronización ssh:
+
+rsync -avz ~/copia/ marcos20250855@192.168.10.16:~/copia2/
+
+# Tendremos que colocar la contraseña del usuario perteneciente al servidor secundario una vez sea requerida. Luego, desde dicho servidor secundario, comprobamos que los archivos hayan sido transmitidos:
+
 cd ~/copia2
+ls
 
-Ahora vamos a copiarlos del servidor primario al clon
+# Ahora, en el servidor principal, creamos un archivo de texto:
 
-rsync -avz ~/copia/ marcos20250855@192.168.254.133:~/copia2/
+cd
+nano script.sh
 
-Ahora vamos a realizar el script para que este envió de datos se haga de forma automática
+# Luego, crearemos un script para la sincronización de los documentos:
 
-*copiamos el comando anterior*
+#!/bin/bash
+rsync -avz ~/copia/ marcos20250855@192.168.10.16:~/copia2/
 
-Usamos sudo nano script.sh
+# Al concluir, guardamos el archivo y agregamos permisos de ejecución:
 
-Ahora ponemos #!/bin/bash y pegamos el comando anterior 
+chmod +x ~/script.sh
 
-rsync -avz ~/copia/ marcos20250855@192.168.254.133:~/copia2/
-
-Ahora le daremos permisos de ejecucion al script
-
-sudo chmod +x script.sh
-
-Ahora vamos a crear un crontab para que se ejecute el script usamos
+# Ahora, colocaremos el script en las tareas crontab para que se ejecute cada minuto:
 
 crontab -e
-***** /home/marcos20250855/script.sh
+* * * * * /home/marcos20250855/script.sh
 
-Ahora usamos crontab -l para ver que si esta
+# Comprobaremos el funcionamiento del script creando varios archivos extra en el servidor principal, en la carpeta archivos:
 
-Ahora vamos a la carpeta copia cd ~/copia y agregamos mas archivos
+cd ~/copia
+touch naranja{1..100}.txt
+ls
 
-touch antonio{1..20}.txt
+# Luego de verificar que los archivos han sido creados, nos redirigimos al servidor secundario para comprobar que la sincronización se llevó a cabo tras el minuto transcurrido:
 
-Ahora vamos a la maquina clon y esperamos un minuto a ver si ya se enviaron los archivos
+cd ~/copia2
+ls
 
-PRACTICA 2
 
-(Habilitar la alta disponibilidad en ambas maquinas)
+Practica 2
 
-sudo dnf config-manager --set-enabled highavailability
+# Utilizaremos dos servidores RHEL, uno principal y uno secundario. En ambos servidores, habilitaremos los repositorios de alta disponibilidad:
 
-(instalar la herramienta pacemaker en ambas maquinas)
+sudo subscription-manager repos --enable=rhel-8-for-x86_64-highavailability-rpms
+
+# Luego, en ambos servidores, instalamos Pacemaker y herramientas necesarias:
 
 sudo dnf install -y pacemaker pcs
 
-(Habilitar y arrancar los servicios en ambas maquinas)
+# Habilitamos y arrancamos los servicios en ambos servidores:
 
 sudo systemctl enable pcsd
 sudo systemctl start pcsd
 
-(Configuramos la contraseña del usuario, hacluster en ambas maquinas)
+# Configuramos la contraseña del usuario, hacluster, en ambos servidores:
 
 sudo passwd hacluster
 
-(En ambas maquinas permitimos la comunicación del cluster a través del firewall)
+# En ambos servidores, permitimos la comunicación del clúster a través del Firewall:
 
 sudo firewall-cmd --permanent --add-service=high-availability
 sudo firewall-cmd --reload
 
-(Ahora autenticar los nodos y hosts de ambas maquinas entre si, desde la maquina principal)
+# Luego, para autenticar los nodos y hosts entre sí, desde el servidor principal ejecutamos el siguiente comando utilizando las IP addresses de los servidores utilizados (ejecutar solo en uno de los servidores):
 
-sudo pcs cluster auth 192.168.100.10 192.168.100.11 -u hacluster
-sudo pcs host auth 192.168.100.10 192.168.100.11 -u hacluster
+sudo pcs cluster auth 192.168.10.17 192.168.0.16 -u hacluster
+sudo pcs host auth 192.168.10.17 192.168.10.16 -u hacluster
 
-(Nos va a pedir que insertemos la contraseña de usuario hacluster y creamos el cluster y le ponemos un nombre)
+# Tendremos que insertar la contraseña del usuario hacluster. Luego, creamos el clúster y asignamos un nombre (ejecutamos solo en un servidor):
 
-sudo pcs cluster setup cluster-marcos20250855 192.168.100.10 192.168.100.11
+sudo pcs cluster setup cluster-marcos 192.168.10.17 192.168.0.16
 
-(Luego vamos a habilitar y arrancar el proceso del cluster)
+
+# Luego, en solo uno de los servidores, habilitamos e iniciamos el clúster:
 
 sudo pcs cluster enable --all
 sudo pcs cluster start --all
 
-(Ahora vamos a verificar el estado del cluster ejecutando el siguiente comando)
+# Para verificar el estado del clúster ejecutamos el siguiente comando en cualquiera de los dos servidores:
 
 sudo pcs status
 
-(Debemos deshabilitar el STONITH la media de protección de fallos)
+# Deshabilitamos STONITH (Medida de protección de fallas. Opcional)
 
 sudo pcs property set stonith-enabled=false
 
-(Luego en el servidor principal, configuramos la IP addres virtual que se moverá entre los nodos)
+# Luego, en uno de los servidores, configuramos la IP address virtual (flotante) que se moverá entre nodos si uno falla:
 
-sudo pcs resource create IP_Flotante ocf:heartbeat:IPaddr2 ip=192.168.100.100 cidr_netmask=24 op monitor interval=30s
+sudo pcs resource create IP_Flotante ocf:heartbeat:IPaddr2 ip=192.168.10.100 cidr_netmask=24 op monitor interval=30s
+
+# Luego de ello, desde nuestra máquina host probamos la disponibilidad de los nodos: hacemos un ping permanente a la IP address virtual:
+
+ping 192.168.10.100
+
+# Mientras hacemos ping, reiniciamos los servidores de forma intercalada para comprobar que Pacemaker transfiere la IP flotante al nodo restante. Si el ping no se pierde, la configuración ha sido exitosa.
+
+Practica 3
+
+Practica 3
+
+# Utilizaremos dos máquinas RHEL, la principal y un clon. Debemos descargar el servidor web en ambos servidores, en este caso, Apache:
+
+sudo dnf install httpd
+
+# Debemos descargar el servicio de keepalived en ambos servidores, en este caso:
+
+sudo dnf install keepalived
+
+# Debemos de habilitar y arrancar el servicio tanto de Apache como de keepalived:
+
+sudo systemctl enable httpd && sudo systemctl start httpd
+sudo systemctl enable keepalived && sudo systemctl start keepalived
+
+# Creamos una página index.html en cada servidor:
+
+sudo nano /var/www/html/index.html
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body>
+  <h1>¡Este es el servidor 1!</h1>
+</body>
+</html>
+
+#En la maquina clon:
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body>
+  <h1>¡Este es el servidor 2!</h1>
+</body>
+</html>
+
+# Habilitamos el puerto 80/TCP, protocolo VRRP y zona pública en los firewalls de ambos servidores de RHEL:
+
+firewall-cmd --permanent --add-port=80/tcp --zone=public && firewall-cmd --permanent --add-protocol=vrrp --zone=public
+sudo firewall-cmd --reload
+
+# Luego, configuramos la escucha del puerto 80 en el archivo de configuración de Apache en ambos servidores:
+
+sudo nano /etc/httpd/conf/httpd.conf
+Listen *:80
+
+# Editamos el archivo de configuración de keepalived en ambos servidores donde el primario va a ser el MASTER y el clon el BACKUP:
+
+sudo nano /etc/keepalived/keepalived.conf
+
+lobal_defs {
+	router_id SERVER1
+}
+vrrp_script check_service {
+        script "/usr/bin/killall -0 httpd" # Cambia segun el servicio
+        interval 2
+        weight 2
+}
+
+
+vrrp_instance VI_1 {
+    state BACKUP
+    interface ens160
+    virtual_router_id 51
+    priority 150
+    advert_int 1
+
+    authentication {
+        auth_type PASS
+        auth_pass 1234
+    }
+    virtual_ipaddress {
+        192.168.10.200/24
+    }
+
+    track_script {
+        check_service
+    }
+}
+
+lobal_defs {
+	router_id SERVER2
+}
+vrrp_script check_service {
+        script "/usr/bin/killall -0 httpd" # Cambia segun el servicio
+        interval 2
+        weight 2
+}
+
+
+vrrp_instance VI_1 {
+    state BACKUP
+    interface ens160
+    virtual_router_id 51
+    priority 20
+    advert_int 1
+
+    authentication {
+        auth_type PASS
+        auth_pass 1234
+    }
+    virtual_ipaddress {
+        192.168.10.200/24
+    }
+
+    track_script {
+        check_service
+    }
+}
+
+
+# Luego, reiniciamos los servicios de Apache y keepalived en cada servidor:
+
+sudo systemctl restart httpd
+sudo systemctl restart keepalived.service
+
+
+# Finalmente, desde nuestro host, abrimos la IP flotante desde un navegador y verificamos el servidor activo. Luego, para comprobar la alta disponibilidad, iniciamos un ping permanente y reiniciamos el servidor master o apagamos la interfaz; si el ping continúa a pesar del reinicio, y el navegador cargar la información del backup, la configuración ha sido realizada exitosamente.
